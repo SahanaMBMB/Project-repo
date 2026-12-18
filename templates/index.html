@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AI Voice Complaint Portal</title>
+    <style>
+        body {
+            font-family: Arial;
+            background: #f5f5f5;
+            margin: 0;
+            padding: 20px;
+        }
+
+        h2 {
+            text-align: center;
+            margin-bottom: 10px;
+        }
+
+        .section {
+            width: 100%;
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0px 4px 12px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+
+        button {
+            padding: 12px 20px;
+            margin: 10px 5px;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            font-size: 16px;
+        }
+
+        .start-btn { background: #007bff; color: white; }
+        .stop-btn { background: #d9534f; color: white; }
+        .submit-btn { background: green; color: white; width: 100%; }
+
+        textarea, input {
+            width: 100%;
+            padding: 12px;
+            margin-top: 8px;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+            font-size: 16px;
+            box-sizing: border-box;
+        }
+
+        #status {
+            margin-top: 10px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<h2>🎤 AI Voice Complaint Portal</h2>
+
+<div class="section">
+
+    <p>Click a button and speak your complaint.</p>
+
+    <button class="start-btn" onclick="startRecording()">🎤 Start Recording</button>
+    <button class="stop-btn" onclick="stopRecording()">⛔ Stop</button>
+
+    <p id="status">Press start to record...</p>
+
+</div>
+
+<div class="section">
+
+    <form action="/submit" method="post">
+
+        <label><b>Your Complaint:</b></label>
+        <textarea name="complaint" id="complaintText" rows="6"
+                  placeholder="Your complaint will appear here..."></textarea>
+
+        <br><br>
+
+        <label><b>Your Location (Manual Entry):</b></label>
+        <input type="text" name="location" placeholder="Enter your location manually" required>
+
+        <br><br>
+
+        <button class="submit-btn" type="submit">Submit Complaint</button>
+
+    </form>
+
+</div>
+
+<script>
+    // Ask microphone permission early
+    navigator.mediaDevices.getUserMedia({ audio: true })
+        .then(() => console.log("Mic access granted"))
+        .catch(() => alert("Please allow microphone permission in your browser"));
+
+    let recognition;
+    let isRecording = false;
+
+    function startRecording() {
+        if (!('webkitSpeechRecognition' in window)) {
+            alert("Speech Recognition is not supported in this browser!");
+            return;
+        }
+
+        recognition = new webkitSpeechRecognition();
+        recognition.lang = "en-IN";
+        recognition.interimResults = false;
+        recognition.continuous = false;
+
+        recognition.onstart = () => {
+            isRecording = true;
+            document.getElementById("status").innerHTML = "🎙 Listening...";
+        };
+
+        recognition.onresult = event => {
+            const text = event.results[0][0].transcript;
+            document.getElementById("complaintText").value = text;
+            document.getElementById("status").innerHTML = "✔ Recorded!";
+        };
+
+        recognition.onerror = () => {
+            document.getElementById("status").innerHTML = "❌ Mic error / No permission";
+        };
+
+        recognition.start();
+    }
+
+    function stopRecording() {
+        if (isRecording) {
+            recognition.stop();
+            isRecording = false;
+            document.getElementById("status").innerHTML = "⛔ Stopped";
+        }
+    }
+</script>
+
+</body>
+</html>

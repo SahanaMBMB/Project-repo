@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Track Complaint</title>
+
+<style>
+body {
+    font-family: Arial;
+    background: #f5f5f5;
+    padding: 20px;
+}
+
+.container {
+    background: white;
+    width: 450px;
+    margin: auto;
+    padding: 25px;
+    border-radius: 12px;
+    box-shadow: 0 0 8px rgba(0,0,0,0.2);
+}
+
+input, button {
+    padding: 10px;
+    width: 100%;
+    margin-top: 10px;
+    border-radius: 6px;
+    border: 1px solid #ccc;
+}
+
+button {
+    background: #007bff;
+    border: none;
+    color: white;
+    font-weight: bold;
+}
+
+.status-badge {
+    padding: 6px 12px;
+    border-radius: 8px;
+    color: white;
+    font-weight: bold;
+}
+
+.status-pending { background: red; }
+.status-progress { background: orange; }
+.status-resolved { background: green; }
+
+.stage-box {
+    padding: 8px;
+    background: #e3f2fd;
+    border-left: 5px solid #007bff;
+    margin-top: 10px;
+    border-radius: 6px;
+}
+</style>
+
+</head>
+<body>
+
+<div class="container">
+    <h2>🔍 Track Your Complaint</h2>
+
+    <form method="POST">
+        <input type="number" name="id" placeholder="Enter Complaint ID" required>
+        <button type="submit">Track</button>
+    </form>
+
+    {% if data %}
+        <hr>
+        <h3>📄 Complaint Details</h3>
+
+        <p><strong>Complaint:</strong> {{ data[1] }}</p>
+        <p><strong>Category:</strong> {{ data[2] }}</p>
+        <p><strong>Priority:</strong> {{ data[3] }}</p>
+
+        <p><strong>Main Status:</strong>
+            <span class="status-badge 
+                {% if data[4] == 'Pending' %}status-pending
+                {% elif data[4] == 'In Progress' %}status-progress
+                {% elif data[4] == 'Resolved' %}status-resolved
+                {% endif %}
+            ">
+            {{ data[4] }}
+            </span>
+        </p>
+
+        <p><strong>Expected Resolve Date:</strong> {{ data[6] }}</p>
+
+        <div class="stage-box">
+            <strong>📌 Current Stage:</strong> {{ data[7] }}
+        </div>
+
+        <p><strong>Submitted:</strong> {{ data[5] }}</p>
+
+    {% elif data == None %}
+        <p style="margin-top:20px; color:gray;">Enter a valid Complaint ID</p>
+    {% endif %}
+</div>
+
+</body>
+</html>
