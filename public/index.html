@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>Library Desk - Sharded MongoDB</title>
+<style>
+  :root { --ink:#14213d; --muted:#5b6478; --line:#d9dee8; --bg:#f3f5f9; --card:#ffffff;
+          --teal:#0f766e; --teal-soft:#d5eeeb; --red:#b42318; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font-family:'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height:1.45; }
+  header { background:var(--ink); color:#fff; padding:18px 24px; }
+  header h1 { margin:0; font-size:1.4rem; font-family:Georgia, 'Times New Roman', serif; font-weight:700; }
+  header p { margin:2px 0 0; color:#b9c2d6; font-size:.9rem; }
+  main { max-width:1100px; margin:0 auto; padding:20px; display:grid; gap:16px; }
+  .grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:16px; }
+  .card h2 { margin:0 0 10px; font-size:1.05rem; font-family:Georgia, serif; }
+  .proof { border:2px solid var(--teal); }
+  .shard { display:inline-block; background:var(--teal); color:#fff; padding:6px 16px; border-radius:4px;
+           font-size:1.3rem; font-weight:700; letter-spacing:.5px; }
+  .muted { color:var(--muted); font-size:.88rem; }
+  label { font-size:.85rem; color:var(--muted); display:block; margin-top:8px; }
+  input, select, button { font:inherit; padding:8px 10px; border-radius:4px; border:1px solid var(--line); }
+  button { background:var(--teal); color:#fff; border-color:var(--teal); cursor:pointer; }
+  button.alt { background:#fff; color:var(--teal); }
+  button.small { padding:3px 10px; font-size:.82rem; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline:3px solid #7cc4bd; outline-offset:1px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px; }
+  table { width:100%; border-collapse:collapse; font-size:.88rem; }
+  th, td { text-align:left; padding:6px 4px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; }
+  .bar { display:grid; grid-template-columns:130px 1fr 54px; gap:8px; align-items:center; margin:6px 0; font-size:.85rem; }
+  .bar .lbl { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .track { background:var(--teal-soft); height:14px; border-radius:2px; overflow:hidden; display:block; }
+  .track i { display:block; height:100%; background:var(--teal); }
+  .bar b { text-align:right; }
+  .stats { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; text-align:center; margin-top:10px; }
+  .stats div { background:var(--bg); border-radius:4px; padding:8px 2px; }
+  .stats strong { display:block; font-size:1.2rem; }
+  .late { color:var(--red); font-weight:600; }
+  #msg { min-height:1.3em; font-size:.9rem; margin-top:8px; }
+  @media (max-width:520px) { .bar { grid-template-columns:90px 1fr 46px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Library Desk</h1>
+  <p>Borrow records stored on a sharded MongoDB cluster, shard key: memberId (hashed)</p>
+</header>
+
+<main>
+  <div class='grid'>
+    <section class='card'>
+      <h2>Member desk</h2>
+      <label for='mid'>Member ID (1 to 500)</label>
+      <div class='row'>
+        <input id='mid' type='number' min='1' max='500' value='101'>
+        <button onclick='loadMember()'>Open member</button>
+      </div>
+      <label for='book'>Issue a book to this member</label>
+      <div class='row'>
+        <select id='book'></select>
+        <button class='alt' onclick='issueBook()'>Issue book</button>
+      </div>
+      <div id='msg' class='muted'></div>
+      <div class='stats'>
+        <div><strong id='sBorrowed'>-</strong><span class='muted'>borrowed</span></div>
+        <div><strong id='sPending'>-</strong><span class='muted'>not returned</span></div>
+        <div><strong id='sFines'>-</strong><span class='muted'>fines (Rs)</span></div>
+        <div><strong id='sFav'>-</strong><span class='muted'>favourite</span></div>
+      </div>
+    </section>
+
+    <section class='card proof'>
+      <h2>Sharding proof</h2>
+      <p class='muted'>Query for this member was answered by:</p>
+      <p><span class='shard' id='shard'>-</span></p>
+      <p>Query type: <b id='stage'>-</b></p>
+      <p class='muted' id='stageAll'></p>
+      <h2 style='margin-top:14px'>Records per shard</h2>
+      <div id='dist'></div>
+    </section>
+  </div>
+
+  <section class='card'>
+    <h2>Recent borrowing of this member</h2>
+    <table id='hist'></table>
+  </section>
+
+  <div class='grid'>
+    <section class='card'><h2>Most borrowed books</h2><div id='top'></div></section>
+    <section class='card'><h2>Borrowing by category</h2><div id='cat'></div></section>
+  </div>
+  <div class='grid'>
+    <section class='card'><h2>Borrowing by month</h2><div id='mon'></div></section>
+    <section class='card'><h2>Overdue books (not returned)</h2><table id='over'></table></section>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const MONTHS = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const day = d => String(d).slice(0, 10);
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || 'Request failed');
+  return j;
+}
+
+function bars(el, rows, label) {
+  const max = Math.max(1, ...rows.map(r => r.n));
+  el.innerHTML = rows.map(r =>
+    `<div class='bar'><span class='lbl' title='${esc(label(r))}'>${esc(label(r))}</span>` +
+    `<span class='track'><i style='width:${(r.n / max) * 100}%'></i></span><b>${r.n}</b></div>`
+  ).join('') || "<p class='muted'>No data yet.</p>";
+}
+
+async function loadMember() {
+  const id = $('mid').value;
+  const [info, all, sum, hist] = await Promise.all([
+    api('/api/shard-info/' + id), api('/api/shard-info-all'),
+    api('/api/member/' + id + '/summary'), api('/api/member/' + id + '/history')
+  ]);
+  $('shard').textContent = info.shards.join(', ') || '-';
+  $('stage').textContent = info.stage + (info.stage === 'SINGLE_SHARD' ? ' (targeted, 1 shard)' : '');
+  $('stageAll').textContent = 'Without the shard key (for example all Fiction loans): ' + all.stage +
+    ' across ' + all.shards.length + ' shards.';
+  $('sBorrowed').textContent = sum.borrowed;
+  $('sPending').textContent = sum.pending;
+  $('sFines').textContent = sum.fines;
+  $('sFav').textContent = sum.favourite;
+  $('hist').innerHTML = '<tr><th>Book</th><th>Issued</th><th>Due</th><th>Returned</th><th>Fine</th><th></th></tr>' +
+    hist.map(h => `<tr><td>${esc(h.title)}</td><td>${day(h.issueDate)}</td><td>${day(h.dueDate)}</td>` +
+      `<td>${h.returnDate ? day(h.returnDate) : "<span class='late'>pending</span>"}</td><td>${h.fine}</td>` +
+      `<td>${h.returnDate ? '' : `<button class='small' onclick="returnBook('${h._id}')">Return</button>`}</td></tr>`
+    ).join('');
+}
+
+async function loadLibrary() {
+  const [top, cat, mon, over, dist] = await Promise.all([
+    api('/api/analysis/top-books'), api('/api/analysis/category'), api('/api/analysis/monthly'),
+    api('/api/analysis/overdue'), api('/api/distribution')
+  ]);
+  bars($('top'), top, r => r._id);
+  bars($('cat'), cat, r => r._id);
+  bars($('mon'), mon, r => MONTHS[r._id]);
+  $('over').innerHTML = '<tr><th>Member</th><th>Book</th><th>Days late</th></tr>' +
+    over.map(o => `<tr><td>${o.memberId}</td><td>${esc(o.title)}</td><td class='late'>${o.daysLate}</td></tr>`).join('');
+  bars($('dist'), dist.map(d => ({ shard: d.shard, n: d.count })), r => r.shard);
+}
+
+async function loadBooks() {
+  const books = await api('/api/books');
+  $('book').innerHTML = books.map(b => `<option value='${b.bookId}'>${esc(b.title)}</option>`).join('');
+}
+
+function say(text, bad) { $('msg').textContent = text; $('msg').className = bad ? 'late' : 'muted'; }
+
+async function issueBook() {
+  try {
+    await api('/api/issue', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ memberId: $('mid').value, bookId: $('book').value }) });
+    say('Book issued.');
+    await Promise.all([loadMember(), loadLibrary()]);
+  } catch (e) { say(e.message, true); }
+}
+
+async function returnBook(id) {
+  try {
+    const r = await api('/api/return', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, memberId: $('mid').value }) });
+    say('Book returned. Fine charged: Rs ' + r.fine);
+    await Promise.all([loadMember(), loadLibrary()]);
+  } catch (e) { say(e.message, true); }
+}
+
+(async () => {
+  try { await loadBooks(); await Promise.all([loadMember(), loadLibrary()]); }
+  catch (e) { say('Could not load data: ' + e.message, true); }
+})();
+</script>
+</body>
+</html>

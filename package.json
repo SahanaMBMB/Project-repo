@@ -1,0 +1,15 @@
+{
+  "name": "library-management-sharded",
+  "version": "1.0.0",
+  "description": "Library Management System on a sharded MongoDB cluster",
+  "main": "server.js",
+  "scripts": {
+    "cluster": "node cluster.js",
+    "seed": "node seed.js",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "mongodb": "^6.8.0"
+  }
+}
